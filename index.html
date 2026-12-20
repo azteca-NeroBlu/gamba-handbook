@@ -660,7 +660,7 @@
             <span class="meta-txt" id="headMeta"></span>
             <span class="meta-chev" aria-hidden="true">▾</span>
           </button>
-          <p class="asof">このページは2026年12月13日時点の内容です</p>
+          <p class="asof"><span class="asof-date"></span></p>
         </div>
       </div>
     </header>
@@ -704,7 +704,7 @@
         <section class="panel" id="panel-club"></section>
         <section class="panel" id="panel-guide"></section>
       </main>
-      <p class="foot">ガンバ大阪 2026/27 戦績手帳（スマホ用・閲覧専用）<br />このページは2026年12月13日時点の内容です</p>
+      <p class="foot">ガンバ大阪 2026/27 戦績手帳（スマホ用・閲覧専用）<br /><span class="asof-date"></span></p>
     </div>
     <div class="overlay" id="overlay">
       <div class="sheet" role="dialog" aria-modal="true">
@@ -51851,6 +51851,31 @@ function matchRow(m, opts){
 
 /* ---------- header meta ---------- */
 document.getElementById("headMeta").textContent = DATA.meta.note + "／監督 " + DATA.meta.manager;
+
+/* ---------- as-of date (from DATA.meta.updatedAt, Asia/Tokyo) ---------- */
+(function(){
+  var els = document.querySelectorAll(".asof-date");
+  var raw = (typeof DATA!=="undefined" && DATA && DATA.meta && DATA.meta.updatedAt) ? DATA.meta.updatedAt : null;
+  var d = raw ? new Date(raw) : null;
+  if(!d || isNaN(d.getTime())){
+    els.forEach(function(el){
+      el.style.display = "none";
+      var asof = el.closest ? el.closest(".asof") : null;
+      if(asof) asof.style.display = "none";
+      var foot = el.closest ? el.closest(".foot") : null;
+      if(foot){
+        var br = foot.querySelector("br");
+        if(br) br.style.display = "none";
+      }
+    });
+    return;
+  }
+  var parts = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(d);
+  var y="",mo="",da="";
+  parts.forEach(function(p){ if(p.type==="year") y=p.value; else if(p.type==="month") mo=p.value; else if(p.type==="day") da=p.value; });
+  var text = "このページは"+y+"年"+mo+"月"+da+"日時点の内容です";
+  els.forEach(function(el){ el.textContent = text; });
+})();
 
 /* ---------- J1 tab ---------- */
 (function(){
