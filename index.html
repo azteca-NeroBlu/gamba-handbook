@@ -52528,6 +52528,264 @@ function gdHourlyStrip(hourly){
       }).join("")
     + "</div>";
 }
+/* The weather section of a guide detail, built from a weather object in
+   the embedded shape ({text,tempMax,tempMin,pop,popSlot,source,asOf,
+   hourly,hourlySource}). Used both for the embedded forecast and for the
+   live-fetched one, so the two render identically. */
+function gdWeatherSection(w){
+  var wTemp = [];
+  if(w.tempMax!=null) wTemp.push("最高"+w.tempMax+"℃");
+  if(w.tempMin!=null) wTemp.push("最低"+w.tempMin+"℃");
+  var hasHourly = !!(w.hourly && w.hourly.length);
+  var wSrc = [];
+  if(hasHourly && w.source && w.hourlySource) wSrc.push("出典：日単位は"+w.source+"、時間毎は"+w.hourlySource);
+  else if(w.source) wSrc.push("出典："+w.source);
+  if(w.asOf) wSrc.push(w.asOf);
+  return '<section class="gd-sec" aria-label="天気予報"><h3 class="gd-secband">天気予報</h3><div class="gd-box"><dl style="margin:0">'
+    + (w.text? '<div class="gd-info gd-info-w"><dt>天気</dt><dd>'+esc(w.text)+"</dd></div>":"")
+    + (wTemp.length? '<div class="gd-info gd-info-w"><dt>気温</dt><dd>'+esc(wTemp.join("／"))+"</dd></div>":"")
+    + (w.pop!=null? '<div class="gd-info gd-info-w"><dt>降水確率</dt><dd>'+esc(w.pop)+"%</dd></div>":"")
+    + (w.popSlot? '<div class="gd-info gd-info-w"><dt>キックオフ時間帯</dt><dd>'+esc(w.popSlot.label)+(w.popSlot.pop!=null? "："+esc(w.popSlot.pop)+"%":"")+"</dd></div>":"")
+    + "</dl>"
+    + (hasHourly? gdHourlyStrip(w.hourly):"")
+    + (wSrc.length? '<p class="gd-wsrc">'+esc(wSrc.join("／"))+"</p>":"")
+    + "</div></section>";
+}
+/* ---------- live weather: fetched by the browser when a guide detail
+   opens ----------
+   Target: guide matches that are upcoming, within 7 days, before
+   kickoff, at a venue in WX_VENUES. Daily forecast comes from the JMA
+   official forecast JSON (short-term when it fully covers the match
+   day, otherwise the weekly forecast); the hourly strip comes from
+   Open-Meteo at the venue coordinates. Any failure keeps the embedded
+   forecast for that part, and never blocks the rest of the page. */
+var WX_VENUES = {
+  "パナソニック スタジアム 吹田": {pref:"270000", area:"大阪府", tempArea:"大阪", lat:34.8022, lon:135.5373},
+  "エディオンピースウイング広島": {pref:"340000", area:"南部", tempArea:"広島", lat:34.4027, lon:132.4550},
+  "埼玉スタジアム２００２": {pref:"110000", area:"埼玉県", tempArea:"熊谷", lat:35.9034, lon:139.7173}
+};
+/* JMA weather codes (気象庁天気コード表) to Japanese text, for the
+   weekly forecast, which carries codes instead of text. */
+var WX_JMA_CODES = {
+  "100":"晴れ","101":"晴れ時々くもり","102":"晴れ一時雨","103":"晴れ時々雨","104":"晴れ一時雪","105":"晴れ時々雪","106":"晴れ一時雨か雪","107":"晴れ時々雨か雪","108":"晴れ一時雨か雷雨",
+  "110":"晴れ後時々くもり","111":"晴れ後くもり","112":"晴れ後一時雨","113":"晴れ後時々雨","114":"晴れ後雨","115":"晴れ後一時雪","116":"晴れ後時々雪","117":"晴れ後雪","118":"晴れ後雨か雪","119":"晴れ後雨か雷雨",
+  "120":"晴れ朝夕一時雨","121":"晴れ朝のうち一時雨","122":"晴れ夕方一時雨","123":"晴れ山沿い雷雨","124":"晴れ山沿い雪","125":"晴れ午後は雷雨","126":"晴れ昼頃から雨","127":"晴れ夕方から雨","128":"晴れ夜は雨","129":"晴れ夜半から雨",
+  "130":"朝のうち霧後晴れ","131":"晴れ明け方霧","132":"晴れ朝夕くもり",
+  "140":"晴れ時々雨で雷を伴う","160":"晴れ一時雪か雨","170":"晴れ時々雪か雨","181":"晴れ後雪か雨",
+  "200":"くもり","201":"くもり時々晴れ","202":"くもり一時雨","203":"くもり時々雨","204":"くもり一時雪","205":"くもり時々雪","206":"くもり一時雨か雪","207":"くもり時々雨か雪","208":"くもり一時雨か雷雨",
+  "210":"くもり後時々晴れ","211":"くもり後晴れ","212":"くもり後一時雨","213":"くもり後時々雨","214":"くもり後雨","215":"くもり後一時雪","216":"くもり後時々雪","217":"くもり後雪","218":"くもり後雨か雪","219":"くもり後雨か雷雨",
+  "220":"くもり朝夕一時雨","221":"くもり朝のうち一時雨","222":"くもり夕方一時雨","223":"くもり日中時々晴れ","224":"くもり昼頃から雨","225":"くもり夕方から雨","226":"くもり夜は雨","227":"くもり昼頃から雪","228":"くもり夕方から雪","229":"くもり夜は雪","230":"くもり夜半から雪","231":"くもり海上海岸は霧か霧雨",
+  "240":"くもり時々雨で雷を伴う","250":"くもり時々雪で雷を伴う","260":"くもり一時雪か雨","270":"くもり時々雪か雨","281":"くもり後雪か雨",
+  "300":"雨","301":"雨時々晴れ","302":"雨時々止む","303":"雨時々雪","304":"雨か雪","305":"雨時々強く降る","306":"大雨","308":"雨で暴風を伴う","309":"雨一時雪",
+  "311":"雨後晴れ","312":"雨後くもり","313":"雨後時々雪","314":"雨後雪","315":"雨夜は雪","316":"雨夜半から雪","317":"雨山沿いは雪",
+  "320":"朝のうち雨後晴れ","321":"朝のうち雨後くもり","322":"雨朝夕一時雪","323":"雨昼頃から晴れ","324":"雨夕方から晴れ","325":"雨夜は晴れ","326":"雨夕方からくもり","327":"雨夜はくもり","328":"雨一時強く降る","329":"雨一時止む",
+  "340":"雪か雨","350":"雨で雷を伴う","361":"雪か雨後晴れ","371":"雪か雨後くもり",
+  "400":"雪","401":"雪時々晴れ","402":"雪時々止む","403":"雪時々雨","405":"大雪","406":"風雪強い","407":"暴風雪","409":"雪一時雨",
+  "411":"雪後晴れ","412":"雪後くもり","413":"雪後雨","414":"雪夜は雨",
+  "420":"朝のうち雪後晴れ","421":"朝のうち雪後くもり","422":"雪昼頃から雨","423":"雪夕方から雨","424":"雪夜半から雨","425":"雪一時強く降る","426":"雪後雨","427":"雪一時止む"
+};
+/* WMO weather codes (Open-Meteo hourly) to [text, pictogram key]. */
+var WX_WMO = {
+  0:["晴れ","clear"],1:["晴れ時々くもり","partly"],2:["晴れ・くもり","partly"],3:["くもり","cloudy"],
+  45:["霧","fog"],48:["霧","fog"],
+  51:["小雨","drizzle"],53:["小雨","drizzle"],55:["小雨","drizzle"],56:["小雨","drizzle"],57:["小雨","drizzle"],
+  61:["雨","rain"],63:["雨","rain"],65:["雨","rain"],66:["雨","rain"],67:["雨","rain"],
+  71:["雪","snow"],73:["雪","snow"],75:["雪","snow"],77:["雪","snow"],
+  80:["にわか雨","shower"],81:["にわか雨","shower"],82:["にわか雨","shower"],
+  85:["雪","snow"],86:["雪","snow"],
+  95:["雷雨","thunder"],96:["雷雨","thunder"],99:["雷雨","thunder"]
+};
+function wxPad2(n){ return (n<10? "0":"")+n; }
+function wxJstNow(){
+  var d = new Date(Date.now() + 9*60*60*1000);
+  return {date: d.getUTCFullYear()+"-"+wxPad2(d.getUTCMonth()+1)+"-"+wxPad2(d.getUTCDate()),
+    mins: d.getUTCHours()*60 + d.getUTCMinutes()};
+}
+function wxDayDiff(fromIso, toIso){
+  function t(iso){ var p = iso.split("-"); return Date.UTC(parseInt(p[0],10), parseInt(p[1],10)-1, parseInt(p[2],10)); }
+  return Math.round((t(toIso)-t(fromIso))/86400000);
+}
+function wxIsLiveTarget(g){
+  if(!g || g.status!=="upcoming") return false;
+  if(!WX_VENUES[g.venue]) return false;
+  if(!g.matchDate || !g.kickoff) return false;
+  var now = wxJstNow();
+  var diff = wxDayDiff(now.date, g.matchDate);
+  if(diff<0 || diff>7) return false;
+  if(diff===0){
+    var kp = g.kickoff.split(":");
+    var koMins = parseInt(kp[0],10)*60 + parseInt(kp[1]||"0",10);
+    if(koMins <= now.mins) return false;
+  }
+  return true;
+}
+function wxNum(x){
+  if(x==="" || x==null) return null;
+  var n = Number(x);
+  return isNaN(n)? null : n;
+}
+function wxFindArea(ts, name){
+  var found = null;
+  if(ts && ts.areas) ts.areas.forEach(function(a){ if(a.area && a.area.name===name) found = a; });
+  return found;
+}
+function wxDateIdx(ts, date){
+  if(!ts || !ts.timeDefines) return -1;
+  for(var i=0;i<ts.timeDefines.length;i++){ if(ts.timeDefines[i].slice(0,10)===date) return i; }
+  return -1;
+}
+function wxFmtAsOf(iso){
+  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso||"");
+  if(!m) return "";
+  return parseInt(m[1],10)+"年"+parseInt(m[2],10)+"月"+parseInt(m[3],10)+"日"+parseInt(m[4],10)+"時発表（ページ表示時に取得）";
+}
+/* Short-term forecast: used only when it fully covers the match day
+   (weather text plus at least one 6-hour rain-chance slot that day).
+   The day's rain chance is the highest slot; popSlot is the 6-hour
+   slot containing kickoff, as in the embedded forecasts. */
+function wxJmaShort(entry, g, v){
+  if(!entry || !entry.timeSeries) return null;
+  var ts0 = entry.timeSeries[0], ts1 = entry.timeSeries[1], ts2 = entry.timeSeries[2];
+  var i = wxDateIdx(ts0, g.matchDate);
+  if(i<0) return null;
+  var area = wxFindArea(ts0, v.area);
+  if(!area || !area.weathers || !area.weathers[i]) return null;
+  var slots = {};
+  var parea = wxFindArea(ts1, v.area);
+  if(parea && parea.pops){
+    ts1.timeDefines.forEach(function(td, k){
+      if(td.slice(0,10)===g.matchDate){
+        var pv = wxNum(parea.pops[k]);
+        if(pv!=null) slots[parseInt(td.slice(11,13),10)] = pv;
+      }
+    });
+  }
+  var slotHours = Object.keys(slots);
+  if(!slotHours.length) return null;
+  var pop = null;
+  slotHours.forEach(function(hh){ if(pop==null || slots[hh]>pop) pop = slots[hh]; });
+  var popSlot = null;
+  var koH = parseInt(g.kickoff.split(":")[0],10);
+  var st = Math.floor(koH/6)*6;
+  if(slots[st]!=null) popSlot = {label: st+"時〜"+(st+6)+"時", pop: slots[st]};
+  var tMax = null, tMin = null;
+  var tarea = wxFindArea(ts2, v.tempArea);
+  if(tarea && tarea.temps){
+    var vals = [];
+    ts2.timeDefines.forEach(function(td, k){
+      if(td.slice(0,10)===g.matchDate){
+        var tv = wxNum(tarea.temps[k]);
+        if(tv!=null) vals.push(tv);
+      }
+    });
+    if(vals.length){ tMax = Math.max.apply(null, vals); tMin = Math.min.apply(null, vals); }
+  }
+  var text = String(area.weathers[i]).replace(/　/g, "");
+  if(!text) return null;
+  return {text:text, tempMax:tMax, tempMin:tMin, pop:pop, popSlot:popSlot};
+}
+/* Weekly forecast: weather code via the JMA code table, rain chance,
+   and max/min temperatures for the venue's temperature point. */
+function wxJmaWeekly(entry, g, v){
+  if(!entry || !entry.timeSeries) return null;
+  var ts0 = entry.timeSeries[0], ts1 = entry.timeSeries[1];
+  var i = wxDateIdx(ts0, g.matchDate);
+  if(i<0) return null;
+  var area = wxFindArea(ts0, v.area);
+  if(!area || !area.weatherCodes) return null;
+  var text = WX_JMA_CODES[area.weatherCodes[i]] || null;
+  if(!text) return null;
+  var tMax = null, tMin = null;
+  var j = wxDateIdx(ts1, g.matchDate);
+  var tarea = wxFindArea(ts1, v.tempArea);
+  if(tarea && j>=0){
+    tMax = wxNum(tarea.tempsMax? tarea.tempsMax[j] : null);
+    tMin = wxNum(tarea.tempsMin? tarea.tempsMin[j] : null);
+  }
+  return {text:text, tempMax:tMax, tempMin:tMin,
+    pop: wxNum(area.pops? area.pops[i] : null), popSlot:null};
+}
+function wxJmaDaily(g, v){
+  return fetch("https://www.jma.go.jp/bosai/forecast/data/forecast/"+v.pref+".json")
+    .then(function(r){ if(!r.ok) throw new Error("jma"); return r.json(); })
+    .then(function(data){
+      if(!data || !data.length) throw new Error("jma");
+      var office = data[0].publishingOffice || "";
+      var asOf = wxFmtAsOf(data[0].reportDatetime||"");
+      var daily = wxJmaShort(data[0], g, v);
+      var kind = "短期予報";
+      if(!daily){ daily = data[1]? wxJmaWeekly(data[1], g, v) : null; kind = "週間天気予報"; }
+      if(!daily) throw new Error("jma-cover");
+      daily.source = "気象庁（"+office+"）"+kind;
+      if(asOf) daily.asOf = asOf;
+      return daily;
+    });
+}
+function wxOmHourly(g, v){
+  var url = "https://api.open-meteo.com/v1/forecast?latitude="+v.lat+"&longitude="+v.lon
+    + "&hourly=weather_code,temperature_2m,precipitation_probability&timezone=Asia%2FTokyo"
+    + "&start_date="+g.matchDate+"&end_date="+g.matchDate;
+  return fetch(url)
+    .then(function(r){ if(!r.ok) throw new Error("om"); return r.json(); })
+    .then(function(d){
+      var h = d && d.hourly;
+      if(!h || !h.time || !h.weather_code) throw new Error("om");
+      var koH = parseInt(g.kickoff.split(":")[0],10);
+      var out = [];
+      for(var hr=koH-4; hr<=koH+3; hr++){
+        if(hr<0 || hr>23) continue;
+        var idx = h.time.indexOf(g.matchDate+"T"+wxPad2(hr)+":00");
+        if(idx<0) continue;
+        var wmo = WX_WMO[h.weather_code[idx]] || ["くもり","cloudy"];
+        var t = h.temperature_2m? h.temperature_2m[idx] : null;
+        var p = h.precipitation_probability? h.precipitation_probability[idx] : null;
+        out.push({hour:hr, code:h.weather_code[idx], icon:wmo[1], text:wmo[0],
+          temp:(t==null? null : Math.round(t)), pop:(p==null? null : Math.round(p))});
+      }
+      if(!out.length) throw new Error("om");
+      return out;
+    });
+}
+/* Fetch both sources for an open guide detail; whichever succeeds
+   replaces that part of the embedded forecast in place. */
+function wxMaybeFetchLive(g){
+  if(!wxIsLiveTarget(g)) return;
+  var v = WX_VENUES[g.venue];
+  var base = g.weather? JSON.parse(JSON.stringify(g.weather))
+    : {text:null, tempMax:null, tempMin:null, pop:null, popSlot:null, source:null, asOf:null, hourly:null, hourlySource:null};
+  var daily = null, hourly = null, settled = 0;
+  function apply(){
+    settled++;
+    if(settled<2) return;
+    if(!daily && !hourly){
+      if(gdOpenId===g.id){
+        var panel0 = document.getElementById("panel-guide");
+        var box0 = panel0? panel0.querySelector('[data-wx-live="'+g.id+'"]') : null;
+        if(box0 && !g.weather) box0.innerHTML = "";
+      }
+      return;
+    }
+    var merged = base;
+    if(daily){
+      merged.text = daily.text;
+      if(daily.tempMax!=null) merged.tempMax = daily.tempMax;
+      if(daily.tempMin!=null) merged.tempMin = daily.tempMin;
+      if(daily.pop!=null) merged.pop = daily.pop;
+      merged.popSlot = daily.popSlot;
+      merged.source = daily.source; if(daily.asOf) merged.asOf = daily.asOf;
+    }
+    if(hourly){ merged.hourly = hourly; merged.hourlySource = "Open-Meteo地点予報"; }
+    g.weather = merged;
+    if(gdOpenId!==g.id) return;
+    var panel = document.getElementById("panel-guide");
+    var box = panel? panel.querySelector('[data-wx-live="'+g.id+'"]') : null;
+    if(box) box.innerHTML = gdWeatherSection(merged);
+  }
+  try{
+    wxJmaDaily(g, v).then(function(d){ daily = d; }, function(){ daily = null; }).then(apply, apply);
+    wxOmHourly(g, v).then(function(h){ hourly = h; }, function(){ hourly = null; }).then(apply, apply);
+  }catch(e){ /* keep the embedded forecast */ }
+}
 function gdDetail(g){
   var noteLines = gdLines(g.notes);
   var parkLines = gdLines(g.parking);
@@ -52548,24 +52806,9 @@ function gdDetail(g){
     + (g.officialStatus==="pre_announcement"? '<p class="gd-warnbox">※ 公式発表前：開催日・キックオフ時刻はまだ公式発表されていません。決まり次第、このガイドを更新します。</p>':"")
     + "</section>";
   if(g.weather){
-    var w = g.weather;
-    var wTemp = [];
-    if(w.tempMax!=null) wTemp.push("最高"+w.tempMax+"℃");
-    if(w.tempMin!=null) wTemp.push("最低"+w.tempMin+"℃");
-    var hasHourly = !!(w.hourly && w.hourly.length);
-    var wSrc = [];
-    if(hasHourly && w.source && w.hourlySource) wSrc.push("出典：日単位は"+w.source+"、時間毎は"+w.hourlySource);
-    else if(w.source) wSrc.push("出典："+w.source);
-    if(w.asOf) wSrc.push(w.asOf);
-    h += '<section class="gd-sec" aria-label="天気予報"><h3 class="gd-secband">天気予報</h3><div class="gd-box"><dl style="margin:0">'
-      + (w.text? '<div class="gd-info gd-info-w"><dt>天気</dt><dd>'+esc(w.text)+"</dd></div>":"")
-      + (wTemp.length? '<div class="gd-info gd-info-w"><dt>気温</dt><dd>'+esc(wTemp.join("／"))+"</dd></div>":"")
-      + (w.pop!=null? '<div class="gd-info gd-info-w"><dt>降水確率</dt><dd>'+esc(w.pop)+"%</dd></div>":"")
-      + (w.popSlot? '<div class="gd-info gd-info-w"><dt>キックオフ時間帯</dt><dd>'+esc(w.popSlot.label)+(w.popSlot.pop!=null? "："+esc(w.popSlot.pop)+"%":"")+"</dd></div>":"")
-      + "</dl>"
-      + (hasHourly? gdHourlyStrip(w.hourly):"")
-      + (wSrc.length? '<p class="gd-wsrc">'+esc(wSrc.join("／"))+"</p>":"")
-      + "</div></section>";
+    h += '<div data-wx-live="'+g.id+'">' + gdWeatherSection(g.weather) + "</div>";
+  } else if(wxIsLiveTarget(g)){
+    h += '<div data-wx-live="'+g.id+'"><section class="gd-sec" aria-label="天気予報"><h3 class="gd-secband">天気予報</h3><div class="gd-box"><p class="gd-wsrc" style="border-top:0">天気予報を取得中です…</p></div></section></div>';
   }
   if(g.timeline && g.timeline.length){
     h += '<section class="gd-sec" aria-label="当日のタイムライン"><h3 class="gd-secband">当日のタイムライン</h3><div class="gd-box"><table class="gd-tl"><tbody>'
@@ -52598,7 +52841,7 @@ function renderGuide(){
   if(gdOpenId!=null){
     var open = null;
     guide.forEach(function(g){ if(g.id===gdOpenId) open=g; });
-    if(open){ panel.innerHTML = gdDetail(open); return; }
+    if(open){ panel.innerHTML = gdDetail(open); wxMaybeFetchLive(open); return; }
     gdOpenId = null;
   }
   var comps = ["すべて"];
@@ -52638,6 +52881,10 @@ function renderGuide(){
   panel.innerHTML = h;
 }
 renderGuide();
+/* On page open, fetch the live forecast for every live-weather target
+   in the guide, so a detail opened afterwards already shows it;
+   opening a detail fetches again for a fresh copy. */
+(DATA.guide||[]).forEach(function(g){ wxMaybeFetchLive(g); });
 
 /* ---------- tabs: 5 groups on top, small inner switcher per group ---------- */
 var TAB_GROUP = {j1:"season", cups:"season", all:"season", u21:"season", sched:"season", att:"season",
