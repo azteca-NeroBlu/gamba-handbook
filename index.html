@@ -204,6 +204,18 @@
       .all-badge.b-ACL{background:#5b3a8f}
       .all-badge.b-EMP{background:#a02c2c}
       .all-badge.b-LEV{background:#1c7a3d}
+      /* cup tabs: final-result badge next to the season switch (competition colors, same as the main book's .cbad) */
+      .cbad{flex:none;font-size:11px;font-weight:700;line-height:1.6;border:1.5px solid;border-radius:5px;padding:0 5px}
+      .cbad.J1{color:#00418e;border-color:#00418e}
+      .cbad.ACL{color:#a16207;border-color:#a16207}
+      .cbad.EMP{color:#7a1f2b;border-color:#7a1f2b}
+      .cbad.LEV{color:#0f766e;border-color:#0f766e}
+      @media (prefers-color-scheme: dark){
+        .cbad.J1{color:#7ea6ff;border-color:#7ea6ff}
+        .cbad.ACL{color:#e3b341;border-color:#e3b341}
+        .cbad.EMP{color:#ff9d94;border-color:#ff9d94}
+        .cbad.LEV{color:#4cc9b0;border-color:#4cc9b0}
+      }
       .all-break{margin-top:14px;border-top:1px solid var(--line)}
       .all-break .br-row{display:flex;align-items:center;gap:9px;padding:8px 2px;border-bottom:1px solid var(--line)}
       .all-break .br-row:last-child{border-bottom:0}
@@ -676,7 +688,9 @@
       <div class="subbar on" id="subbar-season">
         <div class="subbar-in" role="tablist" aria-label="今季の切り替え">
           <button role="tab" data-tab="j1" aria-selected="true">J1</button>
-          <button role="tab" data-tab="cups" aria-selected="false">カップ戦</button>
+          <button role="tab" data-tab="acle" aria-selected="false">ACLE</button>
+          <button role="tab" data-tab="lev" aria-selected="false">ルヴァンカップ</button>
+          <button role="tab" data-tab="emp" aria-selected="false">天皇杯</button>
           <button role="tab" data-tab="all" aria-selected="false">全大会</button>
           <button role="tab" data-tab="u21" aria-selected="false">U-21</button>
           <button role="tab" data-tab="sched" aria-selected="false">日程</button>
@@ -694,7 +708,9 @@
       <main>
         <section class="panel on" id="panel-j1"></section>
         <section class="panel" id="panel-table"></section>
-        <section class="panel" id="panel-cups"></section>
+        <section class="panel" id="panel-acle"></section>
+        <section class="panel" id="panel-lev"></section>
+        <section class="panel" id="panel-emp"></section>
         <section class="panel" id="panel-all"></section>
         <section class="panel" id="panel-u21"></section>
         <section class="panel" id="panel-sched"></section>
@@ -52020,32 +52036,8 @@ document.getElementById("headMeta").textContent = DATA.meta.note + "／監督 " 
     + rows + "</tbody></table></div>";
 })();
 
-/* ---------- cups tab ---------- */
-(function(){
-  function section(title, comp){
-    var list = DATA.matches.filter(function(m){return m.comp===comp;}).sort(byDateDesc);
-    var rec = recordOf(list);
-    var playedList = list.filter(function(m){return m.played;});
-    var head = playedList.length? '<span class="h-right">'+rec.text+"</span>" : "";
-    var body = list.map(function(m){ return matchRow(m,{clickable:!m.played}); }).join("");
-    return '<div class="card"><h2>'+title+"</h2>"+head+body+"</div>";
-  }
-  var acl = DATA.standings.filter(function(x){return x.comp==="ACL";})[0];
-  var aclCard = "";
-  if(acl){
-    var arows = acl.rows.map(function(r){
-      var cls = ((r.club==="G大阪"? "gamba":"") + (r.rank<=8? " top2":"")).trim();
-      var gd = (r.gd>0?"+":"")+r.gd;
-      return '<tr class="'+cls+'"><td class="rk">'+r.rank+'</td><td class="c">'+esc(r.club)+"</td><td><strong>"+r.points+"</strong></td><td>"+r.played+"</td><td>"+r.won+"</td><td>"+r.drawn+"</td><td>"+r.lost+"</td><td>"+r.gf+"</td><td>"+r.ga+"</td><td>"+gd+"</td></tr>";
-    }).join("");
-    aclCard = '<div class="card"><h2>ACLエリート 東地区順位表</h2><span class="h-right">'+esc(acl.asOf)+'</span>'
-      + '<p class="h-note">リーグステージ東地区（16クラブ）。青い帯はラウンド16進出圏（上位8位）、太字がガンバ大阪。</p>'
-      + '<table class="stand"><thead><tr><th class="c">順位</th><th class="c">クラブ</th><th>勝点</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得点</th><th>失点</th><th>差</th></tr></thead><tbody>'
-      + arows + "</tbody></table></div>";
-  }
-  document.getElementById("panel-cups").innerHTML =
-    aclCard + section("ACLエリート","ACL") + section("天皇杯","EMP") + section("ルヴァンカップ","LEV");
-})();
+/* ---------- cup tabs (ACLE / ルヴァンカップ / 天皇杯) ----------
+   Rendered further below, after the head-to-head helpers they reuse. */
 
 /* ---------- all competitions tab ---------- */
 /* トップチームの全大会（J1・ACLE・天皇杯・ルヴァン）を横断して集計する。
@@ -52915,7 +52907,7 @@ renderGuide();
 (DATA.guide||[]).forEach(function(g){ wxMaybeFetchLive(g); });
 
 /* ---------- tabs: 5 groups on top, small inner switcher per group ---------- */
-var TAB_GROUP = {j1:"season", cups:"season", all:"season", u21:"season", sched:"season", att:"season",
+var TAB_GROUP = {j1:"season", acle:"season", lev:"season", emp:"season", all:"season", u21:"season", sched:"season", att:"season",
   table:"table", players:"players", history:"legacy", club:"legacy", guide:"guide"};
 var GROUP_HOME = {season:"j1", table:"table", players:"players", legacy:"history", guide:"guide"};
 var groupLast = {season:"j1", legacy:"history"};
@@ -53394,6 +53386,127 @@ var stState = { comp:"all", from:"", to:"", q:"", sortKey:"played", sortDir:"des
 var SM_LIMIT = 24;
 var WEEKDAYS_JA = ["日","月","火","水","木","金","土"];
 var HA_FULL = { H:"ホーム", A:"アウェイ", N:"中立地" };
+
+/* ---------- cup tabs: ACLE / ルヴァンカップ / 天皇杯 （本体の CupPanel と同じ仕様） ----------
+   各タブの先頭にシーズン選択。今季（2026/27）は matches から従来の詳しい試合カード
+   （ACLEタブはリーグステージ順位表つき）、過去シーズンは対戦データ（H2HD）から
+   成績集計タイルと試合一覧を表示する。勝敗はスコアから数え、PK戦は引き分け扱い。
+   得点者・観客数は対戦データにないため、過去シーズンでは載せない。 */
+var CUP_CURRENT_SEASON = "2026/27";
+var CUP_DEFS = {
+  acle: { title: "ACLエリート", curComp: "ACL", h2hComps: ["ACLエリート", "ACL", "ACL2"] },
+  lev: { title: "ルヴァンカップ", curComp: "LEV", h2hComps: ["リーグカップ"] },
+  emp: { title: "天皇杯", curComp: "EMP", h2hComps: ["天皇杯"] }
+};
+/* 優勝・準優勝バッジ（公式記録で確認済みのシーズンのみ。本体の CUP_RESULTS と同一） */
+var CUP_RESULTS = {
+  acle: { "2008": "優勝", "2025": "優勝" },
+  lev: { "2005": "準優勝", "2007": "優勝", "2014": "優勝", "2015": "準優勝", "2016": "準優勝" },
+  emp: { "2006": "準優勝", "2008": "優勝", "2009": "優勝", "2012": "準優勝", "2014": "優勝", "2015": "優勝", "2020": "準優勝", "2024": "準優勝" }
+};
+var cupSeasonSel = { acle: CUP_CURRENT_SEASON, lev: CUP_CURRENT_SEASON, emp: CUP_CURRENT_SEASON };
+function cupSeasonKey(s){
+  var y = parseInt(s.slice(0, 4), 10);
+  return (isNaN(y)? 0 : y) * 10 + (s.indexOf("/") >= 0? 5 : 0);
+}
+function cupPastSeasons(def){
+  var set = {};
+  H2H_MATCHES.forEach(function(m){
+    if(def.h2hComps.indexOf(m.comp) >= 0 && m.season !== CUP_CURRENT_SEASON) set[m.season] = true;
+  });
+  return Object.keys(set).sort(function(a, b){ return cupSeasonKey(b) - cupSeasonKey(a) || b.localeCompare(a); });
+}
+function cupH2hDateLabel(iso){
+  var p = iso.split("-").map(Number);
+  return p[1] + "/" + p[2] + "(" + WEEKDAYS_JA[new Date(p[0], p[1] - 1, p[2]).getDay()] + ")";
+}
+function cupAclStandingsCard(){
+  var acl = DATA.standings.filter(function(x){ return x.comp === "ACL"; })[0];
+  if(!acl) return "";
+  var arows = acl.rows.map(function(r){
+    var cls = ((r.club === "G大阪"? "gamba" : "") + (r.rank <= 8? " top2" : "")).trim();
+    var gd = (r.gd > 0? "+" : "") + r.gd;
+    return '<tr class="' + cls + '"><td class="rk">' + r.rank + '</td><td class="c">' + esc(r.club) + "</td><td><strong>" + r.points + "</strong></td><td>" + r.played + "</td><td>" + r.won + "</td><td>" + r.drawn + "</td><td>" + r.lost + "</td><td>" + r.gf + "</td><td>" + r.ga + "</td><td>" + gd + "</td></tr>";
+  }).join("");
+  return '<div class="card"><h2>ACLエリート 東地区順位表</h2><span class="h-right">' + esc(acl.asOf) + "</span>"
+    + '<p class="h-note">リーグステージ東地区（16クラブ）。青い帯はラウンド16進出圏（上位8位）、太字がガンバ大阪。</p>'
+    + '<table class="stand"><thead><tr><th class="c">順位</th><th class="c">クラブ</th><th>勝点</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得点</th><th>失点</th><th>差</th></tr></thead><tbody>'
+    + arows + "</tbody></table></div>";
+}
+function renderCupPanel(key){
+  var def = CUP_DEFS[key];
+  var season = cupSeasonSel[key];
+  var isCurrent = season === CUP_CURRENT_SEASON;
+  var badge = CUP_RESULTS[key][season];
+  var h = '<div class="card"><div class="hf-row"><label for="cup-season-' + key + '">シーズン</label>'
+    + '<select id="cup-season-' + key + '" data-cup-season="' + key + '" aria-label="シーズンを選ぶ">'
+    + '<option value="' + CUP_CURRENT_SEASON + '"' + (isCurrent? " selected" : "") + ">" + CUP_CURRENT_SEASON + "（今季）</option>"
+    + cupPastSeasons(def).map(function(s){
+        return '<option value="' + esc(s) + '"' + (s === season? " selected" : "") + ">" + esc(s) + "</option>";
+      }).join("")
+    + "</select>"
+    + (badge? '<span class="cbad ' + def.curComp + '">' + badge + "</span>" : "")
+    + "</div>"
+    + (isCurrent? "" : '<p class="note" style="margin-top:8px">過去のシーズンは対戦データから表示しています。得点者と観客数は対戦データにないため載せていません。</p>')
+    + "</div>";
+  if(isCurrent){
+    if(key === "acle") h += cupAclStandingsCard();
+    var list = DATA.matches.filter(function(m){ return m.comp === def.curComp; }).sort(byDateDesc);
+    var rec = recordOf(list);
+    var playedList = list.filter(function(m){ return m.played; });
+    var head = playedList.length? '<span class="h-right">' + rec.text + "</span>" : "";
+    var body = list.map(function(m){ return matchRow(m, {clickable: !m.played}); }).join("");
+    h += '<div class="card"><h2>' + def.title + "</h2>" + head + body + "</div>";
+  } else {
+    var past = H2H_MATCHES.filter(function(m){
+      return def.h2hComps.indexOf(m.comp) >= 0 && m.season === season;
+    }).slice().sort(function(a, b){ return a.date < b.date? -1 : a.date > b.date? 1 : 0; });
+    var w = 0, d = 0, l = 0, gf = 0, ga = 0;
+    past.forEach(function(m){
+      var r = h2hRes(m);
+      if(r === "W") w++; else if(r === "D") d++; else l++;
+      gf += m.gf; ga += m.ga;
+    });
+    var gd = gf - ga;
+    h += '<div class="card"><div class="subhead"><h2>' + def.title + " " + esc(season) + 'シーズン</h2><span>' + past.length + "試合</span></div>";
+    if(past.length){
+      h += '<div class="tiles t5" style="margin-top:10px">'
+        + '<div class="tile"><span>試合</span><b>' + past.length + "</b></div>"
+        + '<div class="tile"><span>勝・分・敗</span><b>' + w + "<small>勝</small>" + d + "<small>分</small>" + l + "<small>敗</small></b></div>"
+        + '<div class="tile"><span>得点</span><b>' + gf + "</b></div>"
+        + '<div class="tile"><span>失点</span><b>' + ga + "</b></div>"
+        + '<div class="tile"><span>得失点差</span><b>' + (gd > 0? "+" + gd : String(gd)) + "</b></div>"
+        + "</div>"
+        + '<p class="note" style="margin-top:8px">勝敗はスコアから数えています。PK戦で決着した試合は引き分けに入ります。</p>';
+    } else {
+      h += '<p class="empty">このシーズンの試合データはありません。</p>';
+    }
+    h += "</div>";
+    if(past.length){
+      h += '<div class="card"><div class="subhead"><h2>試合一覧</h2><span>' + esc(season) + 'シーズン</span></div>'
+        + '<p class="note">H＝ホーム、A＝アウェイ、N＝中立地です。</p>'
+        + '<div class="sm-list">'
+        + past.map(function(m){
+            var r = h2hRes(m);
+            return '<div class="sm-row">'
+              + '<span class="sm-date">' + cupH2hDateLabel(m.date) + "</span>"
+              + '<span class="sm-main"><span class="sm-opp"><span class="ha' + (m.ha === "A"? " a" : m.ha === "N"? " n" : "") + '" title="' + HA_FULL[m.ha] + '">' + m.ha + '</span><span class="sm-name">' + esc(m.opponent) + "</span></span>"
+              + '<span class="sm-comp">' + esc(m.comp) + " ・ " + (m.venue === UNKNOWN_VENUE? "会場未確認" : esc(m.venue)) + (m.pk? " ・ PK決着" : "") + (m.note? " ・ " + esc(m.note) : "") + "</span></span>"
+              + '<span class="sm-right"><span class="sm-score">' + m.gf + "-" + m.ga + "</span>" + resBadge(r) + "</span>"
+              + "</div>";
+          }).join("")
+        + "</div></div>";
+    }
+  }
+  var panel = document.getElementById("panel-" + key);
+  panel.innerHTML = h;
+  var sel = panel.querySelector("select[data-cup-season]");
+  sel.addEventListener("change", function(){
+    cupSeasonSel[key] = sel.value;
+    renderCupPanel(key);
+  });
+}
+["acle", "lev", "emp"].forEach(renderCupPanel);
 
 function histYearLabel(s){ return s.season==="2026特別"? "2026特別" : s.season + "年"; }
 function histLeagueLabel(league){ return league==="J1"? "J1リーグ" : league==="J2"? "J2リーグ" : league; }
